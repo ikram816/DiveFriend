@@ -62,12 +62,24 @@ class _BookingListScreenState extends State<BookingListScreen> {
     if (confirmed != true) return;
 
     await widget.services.bookings.delete(userId: _userId, id: id);
+    var reminderCancelled = false;
     try {
       await widget.services.notifications.cancelReminder(id);
+      reminderCancelled = true;
     } catch (_) {
       // Pengingat yang gagal dibatalkan tidak menghalangi pembatalan booking.
     }
-    if (mounted) _reload();
+    if (!mounted) return;
+    _reload();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          reminderCancelled
+              ? 'Booking dibatalkan dan pengingat dihapus.'
+              : 'Booking dibatalkan.',
+        ),
+      ),
+    );
   }
 
   @override

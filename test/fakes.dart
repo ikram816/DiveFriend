@@ -3,21 +3,17 @@ import 'package:divefriend/data/models/booking.dart';
 import 'package:divefriend/app_services.dart';
 import 'package:divefriend/data/models/exchange_rates.dart';
 import 'package:divefriend/data/models/geo_point.dart';
-import 'package:divefriend/data/models/log_entry.dart';
 import 'package:divefriend/data/models/sea_conditions.dart';
 import 'package:divefriend/data/models/spot.dart';
 import 'package:divefriend/data/remote/spot_remote_source.dart';
 import 'package:divefriend/data/repositories/booking_repository.dart';
-import 'package:divefriend/data/repositories/logbook_repository.dart';
 import 'package:divefriend/data/repositories/spot_repository.dart';
 import 'package:divefriend/data/repositories/user_repository.dart';
 import 'package:divefriend/services/api_failure.dart';
 import 'package:divefriend/services/biometric_service.dart';
 import 'package:divefriend/services/auth_service.dart';
 import 'package:divefriend/services/exchange_rate_service.dart';
-import 'package:divefriend/services/gemini_service.dart';
 import 'package:divefriend/services/location_service.dart';
-import 'package:divefriend/services/logbook_service.dart';
 import 'package:divefriend/services/map_launcher.dart';
 import 'package:divefriend/services/marine_service.dart';
 import 'package:divefriend/services/notification_service.dart';
@@ -232,12 +228,10 @@ AppServices buildTestServices({
   LocationService? location,
   SensorService? sensors,
   MapLauncher? maps,
-  LogbookService? logbook,
   SpotRemoteSource? spotRemote,
   List<Spot>? spots,
   BookingRepository? bookings,
   NotificationService? notifications,
-  GeminiService? gemini,
 }) {
   final spotRepository = InMemorySpotRepository(spots ?? const []);
   return AppServices(
@@ -248,48 +242,10 @@ AppServices buildTestServices({
     location: location ?? FakeLocationService(),
     sensors: sensors ?? FakeSensorService(),
     maps: maps ?? FakeMapLauncher(),
-    logbook: logbook ?? LogbookService(InMemoryLogbookRepository()),
     sync: SpotSyncService(remote: spotRemote, local: spotRepository),
     bookings: bookings ?? InMemoryBookingRepository(),
     notifications: notifications ?? FakeNotificationService(),
-    gemini: gemini ?? FakeGeminiService(),
   );
-}
-
-/// Penyimpanan logbook di memori, dipakai tes agar tidak butuh SQLite asli.
-class InMemoryLogbookRepository implements LogbookRepository {
-  final List<LogEntry> _entries = [];
-
-  @override
-  Future<List<LogEntry>> entriesFor(int userId) async {
-    final mine = _entries.where((entry) => entry.userId == userId).toList();
-    mine.sort((a, b) => a.seq.compareTo(b.seq));
-    return mine;
-  }
-
-  @override
-  Future<void> replaceAll(int userId, List<LogEntry> entries) async {
-    _entries.removeWhere((entry) => entry.userId == userId);
-    _entries.addAll(entries);
-  }
-
-  @override
-  Future<void> rewriteNotesWithoutRehash(int userId, int seq, String notes) async {
-    final index = _entries.indexWhere((entry) => entry.userId == userId && entry.seq == seq);
-    if (index == -1) return;
-    _entries[index] = _entries[index].withNotes(notes);
-  }
-
-  /// Hanya untuk tes: mengganti satu catatan mentah-mentah (misalnya memutus rantai).
-  void replaceEntry(int userId, int seq, LogEntry replacement) {
-    final index = _entries.indexWhere((entry) => entry.userId == userId && entry.seq == seq);
-    _entries[index] = replacement;
-  }
-
-  /// Hanya untuk tes: menghapus satu catatan mentah-mentah, meniru penghapusan langsung di database.
-  void removeEntry(int userId, int seq) {
-    _entries.removeWhere((entry) => entry.userId == userId && entry.seq == seq);
-  }
 }
 
 /// Sumber spot online palsu: memberi [spots], atau melempar [failure] kalau diisi.
@@ -372,26 +328,5 @@ class FakeNotificationService implements NotificationService {
   @override
   Future<void> cancelReminder(int id) async {
     cancelled.add(id);
-  }
-}
-
-/// Asisten AI palsu: menjawab dengan [answer] atau melempar [failure].
-class FakeGeminiService implements GeminiService {
-  FakeGeminiService({this.answer = 'Jawaban contoh', this.failure, this.configured = true});
-
-  final String answer;
-  final GeminiFailure? failure;
-  final bool configured;
-  final List<String> prompts = [];
-
-  @override
-  bool get isConfigured => configured;
-
-  @override
-  Future<String> reply(List<ChatTurn> history, {required String systemPrompt}) async {
-    prompts.add(systemPrompt);
-    final error = failure;
-    if (error != null) throw error;
-    return answer;
   }
 }

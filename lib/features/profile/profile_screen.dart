@@ -120,8 +120,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Hapus akun?'),
         content: const Text(
-          'Akun beserta semua datanya akan dihapus permanen dari HP ini: foto profil, logbook, booking dan pengingatnya, '
-          'saran dan kesan, skor kuis, serta koleksi biota. Tindakan ini tidak bisa dibatalkan.',
+          'Akun beserta semua datanya akan dihapus permanen dari HP ini: foto profil, booking dan pengingatnya, '
+          'preferensi selam, skor kuis, serta koleksi biota. Tindakan ini tidak bisa dibatalkan.',
         ),
         actions: [
           TextButton(

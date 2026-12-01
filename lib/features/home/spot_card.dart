@@ -8,10 +8,19 @@ import 'package:divefriend/data/models/spot.dart';
 /// Kartu spot di Beranda: foto besar dengan gradasi gelap, nama, wilayah, kalimat pembuka,
 /// dan lencana level di pojok.
 class SpotCard extends StatelessWidget {
-  const SpotCard({super.key, required this.spot, required this.onTap, this.note});
+  const SpotCard({
+    super.key,
+    required this.spot,
+    required this.onTap,
+    required this.isFavorite,
+    required this.onToggleFavorite,
+    this.note,
+  });
 
   final Spot spot;
   final VoidCallback onTap;
+  final bool isFavorite;
+  final VoidCallback? onToggleFavorite;
 
   /// Teks kecil di pojok kanan atas, dipakai untuk skor kecocokan di filter Rekomendasi.
   final String? note;
@@ -36,7 +45,7 @@ class SpotCard extends StatelessWidget {
             ),
             if (note != null)
               Positioned(
-                top: AppSpace.md,
+                top: 58,
                 right: AppSpace.md,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -97,6 +106,22 @@ class SpotCard extends StatelessWidget {
               child: Material(
                 color: Colors.transparent,
                 child: InkWell(onTap: onTap),
+              ),
+            ),
+            Positioned(
+              top: AppSpace.sm,
+              right: AppSpace.sm,
+              child: Material(
+                color: Colors.white,
+                elevation: 2,
+                shape: const CircleBorder(),
+                child: IconButton(
+                  key: Key('favorite_${spot.id}'),
+                  tooltip: isFavorite ? 'Hapus dari favorit' : 'Tambahkan ke favorit',
+                  color: isFavorite ? Colors.red : AppColors.navy,
+                  onPressed: onToggleFavorite,
+                  icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border),
+                ),
               ),
             ),
           ],

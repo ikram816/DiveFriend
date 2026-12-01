@@ -12,16 +12,86 @@ import 'package:divefriend/features/booking/booking_screen.dart';
 import 'package:divefriend/features/map/spot_map_screen.dart';
 import 'package:divefriend/features/spot/price_card.dart';
 import 'package:divefriend/features/spot/sea_conditions_card.dart';
+import 'package:divefriend/services/favorite_store.dart';
 
 /// Detail spot. Gelombang (Open-Meteo) dan harga 4 mata uang (Frankfurter) masing-masing
 /// punya kartu sendiri supaya layar ini tetap pendek. Jam kumpul diatur di layar Booking.
-class SpotDetailScreen extends StatelessWidget {
+class SpotDetailScreen extends StatefulWidget {
   const SpotDetailScreen({super.key, required this.spot, required this.services});
 
   final Spot spot;
   final AppServices services;
 
+  @override
+  State<SpotDetailScreen> createState() => _SpotDetailScreenState();
+}
+
+class _SpotDetailScreenState extends State<SpotDetailScreen> {
+  final _favoriteStore = FavoriteStore();
+  bool _isFavorite = false;
+  bool _favoriteLoaded = false;
+  bool _savingFavorite = false;
+
+  Spot get spot => widget.spot;
+  AppServices get services => widget.services;
+
   static const String _unavailable = 'tidak tersedia';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFavorite();
+  }
+
+  Future<void> _loadFavorite() async {
+    final user = services.auth.currentUser;
+    final favorite = user != null && (await _favoriteStore.load(user.id)).contains(spot.id);
+    if (!mounted) return;
+    setState(() {
+      _isFavorite = favorite;
+      _favoriteLoaded = true;
+    });
+  }
+
+  Future<void> _toggleFavorite() async {
+    final user = services.auth.currentUser;
+    if (user == null) return;
+    final wasFavorite = _isFavorite;
+    setState(() {
+      _isFavorite = !wasFavorite;
+      _savingFavorite = true;
+    });
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(wasFavorite ? 'Dihapus dari favorit' : 'Ditambahkan ke favorit'),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    try {
+      final favorites = await _favoriteStore.load(user.id);
+      if (_isFavorite) {
+        favorites.add(spot.id);
+      } else {
+        favorites.remove(spot.id);
+      }
+      await _favoriteStore.save(user.id, favorites);
+      if (mounted) setState(() => _savingFavorite = false);
+    } on Exception {
+      if (!mounted) return;
+      setState(() {
+        _isFavorite = wasFavorite;
+        _savingFavorite = false;
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Favorit gagal disimpan. Coba lagi.'), behavior: SnackBarBehavior.floating),
+        );
+    }
+  }
 
   String get _coordinateText {
     final latitude = spot.latitude;
@@ -145,16 +215,35 @@ class SpotDetailScreen extends StatelessWidget {
               Positioned(
                 top: topInset + AppSpace.sm,
                 right: AppSpace.md,
-                child: Material(
-                  color: Colors.white,
-                  elevation: 2,
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    tooltip: 'Info dan sumber data',
-                    color: AppColors.navy,
-                    icon: const Icon(Icons.info_outline),
-                    onPressed: () => _showInfo(context),
-                  ),
+                child: Row(
+                  children: [
+                    Material(
+                      color: Colors.white,
+                      elevation: 2,
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        key: const Key('detail_favorite'),
+                        tooltip: _isFavorite ? 'Hapus dari favorit' : 'Tambahkan ke favorit',
+                        color: _isFavorite ? Colors.red : AppColors.navy,
+                        icon: Icon(_isFavorite ? Icons.favorite : Icons.favorite_border),
+                        onPressed: !_favoriteLoaded || _savingFavorite || services.auth.currentUser == null
+                            ? null
+                            : _toggleFavorite,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Material(
+                      color: Colors.white,
+                      elevation: 2,
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        tooltip: 'Info dan sumber data',
+                        color: AppColors.navy,
+                        icon: const Icon(Icons.info_outline),
+                        onPressed: () => _showInfo(context),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const Positioned(left: 0, right: 0, bottom: 0, child: WaveEdge()),

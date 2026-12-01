@@ -1,35 +1,31 @@
 import 'dart:io';
 
 import 'package:divefriend/app_services.dart';
-import 'package:divefriend/services/anchor_store.dart';
 import 'package:divefriend/services/biota_store.dart';
-import 'package:divefriend/services/feedback_store.dart';
+import 'package:divefriend/services/favorite_store.dart';
 import 'package:divefriend/services/preference_store.dart';
 import 'package:divefriend/services/quiz_score_store.dart';
 
 /// Menghapus akun yang sedang login beserta semua data miliknya, supaya tidak ada data yang tertinggal
-/// dan tidak ada hubungannya dengan akun lain: pesanan beserta pengingatnya, logbook, saran dan kesan,
-/// skor kuis, koleksi biota, foto profil, lalu akunnya sendiri.
+/// dan tidak ada hubungannya dengan akun lain: pesanan beserta pengingatnya, skor kuis,
+/// koleksi biota, preferensi, foto profil, lalu akunnya sendiri.
 class AccountDeleter {
   AccountDeleter(
     this._services, {
-    FeedbackStore? feedback,
     QuizScoreStore? scores,
     BiotaStore? biota,
     PreferenceStore? preferences,
-    AnchorStore? anchors,
-  })  : _anchors = anchors ?? AnchorStore(),
-        _preferences = preferences ?? PreferenceStore(),
-        _feedback = feedback ?? FeedbackStore(),
+    FavoriteStore? favorites,
+  })  : _preferences = preferences ?? PreferenceStore(),
+        _favorites = favorites ?? FavoriteStore(),
         _scores = scores ?? QuizScoreStore(),
         _biota = biota ?? BiotaStore();
 
   final AppServices _services;
-  final FeedbackStore _feedback;
   final QuizScoreStore _scores;
   final BiotaStore _biota;
   final PreferenceStore _preferences;
-  final AnchorStore _anchors;
+  final FavoriteStore _favorites;
 
   Future<void> deleteCurrentAccount() async {
     final user = _services.auth.currentUser;
@@ -46,12 +42,10 @@ class AccountDeleter {
       }
     }
     await _services.bookings.deleteAllForUser(userId);
-    await _services.logbook.deleteAllFor(userId);
-    await _feedback.clear(userId);
     await _scores.clear(userId);
     await _biota.clear(userId);
     await _preferences.clear(userId);
-    await _anchors.clear(userId);
+    await _favorites.clear(userId);
 
     final photoPath = user.photoPath;
     if (photoPath != null) {

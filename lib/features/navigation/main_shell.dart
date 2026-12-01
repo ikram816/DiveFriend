@@ -4,11 +4,10 @@ import 'package:divefriend/app_services.dart';
 import 'package:divefriend/features/auth/login_screen.dart';
 import 'package:divefriend/features/home/home_screen.dart';
 import 'package:divefriend/features/navigation/features_screen.dart';
-import 'package:divefriend/features/profile/feedback_screen.dart';
 import 'package:divefriend/features/profile/profile_screen.dart';
 
-/// Kerangka utama setelah login dengan bottom navigation, sesuai syarat tugas:
-/// Beranda, Fitur (semua menu lain), Profil (ada foto), Saran & Kesan, dan Logout.
+/// Kerangka utama setelah login dengan bottom navigation:
+/// Beranda, Fitur (semua menu lain), Profil (ada foto), dan Logout.
 /// Logout bukan halaman: menekannya memunculkan konfirmasi lalu kembali ke layar login.
 class MainShell extends StatefulWidget {
   const MainShell({super.key, required this.services});
@@ -20,7 +19,7 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
-  static const int _logoutIndex = 4;
+  static const int _logoutIndex = 3;
 
   int _index = 0;
 
@@ -30,7 +29,6 @@ class _MainShellState extends State<MainShell> {
     HomeScreen(services: widget.services),
     FeaturesScreen(services: widget.services),
     ProfileScreen(services: widget.services),
-    FeedbackScreen(services: widget.services),
   ];
 
   Future<void> _confirmLogout() async {
@@ -81,7 +79,6 @@ class _MainShellState extends State<MainShell> {
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Beranda'),
           NavigationDestination(icon: Icon(Icons.apps_outlined), selectedIcon: Icon(Icons.apps), label: 'Fitur'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profil'),
-          NavigationDestination(icon: Icon(Icons.rate_review_outlined), selectedIcon: Icon(Icons.rate_review), label: 'Saran'),
           NavigationDestination(icon: Icon(Icons.logout), label: 'Logout'),
         ],
       ),

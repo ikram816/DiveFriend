@@ -98,11 +98,47 @@ void main() {
     await _pumpApp(tester);
     await _login(tester, 'budi', 'password123');
 
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Lanjutan'));
     await tester.tap(find.widgetWithText(ChoiceChip, 'Lanjutan'));
     await tester.pumpAndSettle();
 
     expect(find.text('Raja Ampat'), findsOneWidget);
     expect(find.text('Wakatobi'), findsNothing);
+  });
+
+  testWidgets('favorit spot tersimpan dari Beranda dan bisa dihapus dari Detail', (tester) async {
+    await _pumpApp(tester);
+    tester.view.physicalSize = const Size(800, 3600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await _login(tester, 'budi', 'password123');
+
+    await tester.enterText(find.byType(TextField), 'Bunaken');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('favorite_bunaken')));
+    expect(tester.widget<IconButton>(find.byKey(const Key('favorite_bunaken'))).onPressed, isNotNull);
+    await tester.tap(find.byKey(const Key('favorite_bunaken')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ditambahkan ke favorit'), findsOneWidget);
+
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Favorit'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Favorit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Taman Nasional Bunaken'), findsOneWidget);
+    expect(find.text('Kepulauan Banda'), findsNothing);
+
+    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Taman Nasional Bunaken'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.favorite), findsOneWidget);
+    await tester.tap(find.byKey(const Key('detail_favorite')));
+    await tester.pumpAndSettle();
+    expect(find.text('Dihapus dari favorit'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Kembali'));
+    await tester.pumpAndSettle();
+    expect(find.text('Belum ada spot favorit'), findsOneWidget);
   });
 
   testWidgets('Detail Spot menampilkan gelombang dan harga simulasi', (tester) async {
@@ -222,15 +258,6 @@ void main() {
     expect(find.textContaining('Mencari posisi GPS'), findsOneWidget);
   });
 
-  testWidgets('menu Logbook membuka layar logbook yang masih kosong', (tester) async {
-    await _pumpApp(tester);
-    await _login(tester, 'budi', 'password123');
-
-    await _openFeature(tester, 'Logbook');
-
-    expect(find.text('Logbook masih kosong'), findsOneWidget);
-  });
-
   testWidgets('Beranda menyinkronkan spot dari Supabase: data online menimpa data lokal', (tester) async {
     const onlineSpot = Spot(
       id: 'online',
@@ -327,4 +354,3 @@ Future<void> _pumpTimeCard(WidgetTester tester, DateTime initialTime) async {
   );
   await tester.pumpAndSettle();
 }
-

@@ -10,6 +10,7 @@ import 'package:divefriend/data/models/spot.dart';
 import 'package:divefriend/features/home/spot_card.dart';
 import 'package:divefriend/features/preferences/preference_screen.dart';
 import 'package:divefriend/features/spot/spot_detail_screen.dart';
+import 'package:divefriend/services/favorite_store.dart';
 import 'package:divefriend/services/preference_store.dart';
 import 'package:divefriend/services/spot_sync_service.dart';
 
@@ -28,6 +29,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _searchController = TextEditingController();
+  final _favoriteStore = FavoriteStore();
   SpotLevel? _selectedLevel;
   late Future<List<Spot>> _spotsFuture;
   SyncResult? _syncResult;
@@ -36,12 +38,17 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _preferenceLoaded = false;
   bool _recommendMode = false;
   Map<String, SpotRecommendation> _recommendations = const {};
+  Set<String> _favoriteSpotIds = <String>{};
+  bool _favoritesLoaded = false;
+  bool _favoritesOnly = false;
+  final Set<String> _savingFavorites = <String>{};
 
   @override
   void initState() {
     super.initState();
     _spotsFuture = _fetchSpots();
     _loadPreference();
+    _loadFavorites();
     // Sinkronisasi otomatis hanya sekali per pembukaan aplikasi, kalau sudah pernah hasilnya dipakai ulang.
     final previous = widget.services.sync.lastResult;
     if (previous == null) {
@@ -107,6 +114,61 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  Future<void> _loadFavorites() async {
+    final user = widget.services.auth.currentUser;
+    final loaded = user == null ? <String>{} : await _favoriteStore.load(user.id);
+    if (!mounted) return;
+    setState(() {
+      _favoriteSpotIds = loaded;
+      _favoritesLoaded = true;
+    });
+  }
+
+  Future<void> _toggleFavorite(Spot spot) async {
+    final user = widget.services.auth.currentUser;
+    if (user == null) return;
+    final wasFavorite = _favoriteSpotIds.contains(spot.id);
+    final nextFavorites = {..._favoriteSpotIds};
+    if (wasFavorite) {
+      nextFavorites.remove(spot.id);
+    } else {
+      nextFavorites.add(spot.id);
+    }
+    setState(() {
+      _favoriteSpotIds = nextFavorites;
+      _savingFavorites.add(spot.id);
+    });
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(wasFavorite ? 'Dihapus dari favorit' : 'Ditambahkan ke favorit'),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    try {
+      await _favoriteStore.save(user.id, nextFavorites);
+      if (mounted) setState(() => _savingFavorites.remove(spot.id));
+    } on Exception {
+      if (!mounted) return;
+      setState(() {
+        _favoriteSpotIds = {..._favoriteSpotIds};
+        if (wasFavorite) {
+          _favoriteSpotIds.add(spot.id);
+        } else {
+          _favoriteSpotIds.remove(spot.id);
+        }
+        _savingFavorites.remove(spot.id);
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Favorit gagal disimpan. Coba lagi.'), behavior: SnackBarBehavior.floating),
+        );
+    }
+  }
+
   void _reload() {
     setState(() {
       _spotsFuture = _fetchSpots();
@@ -115,13 +177,21 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _selectLevel(SpotLevel? level) {
     setState(() {
-      _selectedLevel = level;
+      _selectedLevel = _selectedLevel == level ? null : level;
       _recommendMode = false;
       _spotsFuture = _fetchSpots();
     });
   }
 
   Future<void> _selectRecommend() async {
+    if (_recommendMode) {
+      setState(() {
+        _recommendMode = false;
+        _selectedLevel = null;
+        _spotsFuture = _fetchSpots();
+      });
+      return;
+    }
     if (_preference == null) {
       await _openPreferences();
       return;
@@ -151,12 +221,13 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _openDetail(Spot spot) {
-    Navigator.of(context).push(
+  Future<void> _openDetail(Spot spot) async {
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => SpotDetailScreen(spot: spot, services: widget.services),
       ),
     );
+    if (mounted) await _loadFavorites();
   }
 
   @override
@@ -233,7 +304,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const Padding(
           padding: EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.md, AppSpace.lg, 0),
           child: Text(
-            'Jelajahi menurut level',
+            'Filter spot',
             style: TextStyle(fontFamily: AppFonts.heading, fontSize: 20, color: AppColors.navy),
           ),
         ),
@@ -242,7 +313,8 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
           child: Row(
             children: [
-              _buildChip(label: 'Semua', level: null),
+              _buildFavoriteChip(label: 'Semua', selected: !_favoritesOnly, value: false),
+              _buildFavoriteChip(label: 'Favorit', selected: _favoritesOnly, value: true),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
                 child: ChoiceChip(
@@ -329,7 +401,35 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _buildFavoriteChip({required String label, required bool selected, required bool value}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) {
+          setState(() {
+            _favoritesOnly = value;
+            if (!value) {
+              _selectedLevel = null;
+              _recommendMode = false;
+              _spotsFuture = _fetchSpots();
+            }
+          });
+        },
+      ),
+    );
+  }
+
   List<Widget> _buildResultSlivers(AsyncSnapshot<List<Spot>> snapshot) {
+    if (_favoritesOnly && !_favoritesLoaded) {
+      return const [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      ];
+    }
     if (snapshot.connectionState == ConnectionState.waiting) {
       return const [
         SliverFillRemaining(
@@ -352,15 +452,21 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ];
     }
-    final spots = snapshot.data ?? const <Spot>[];
+    final allSpots = snapshot.data ?? const <Spot>[];
+    final spots = _favoritesOnly
+        ? allSpots.where((spot) => _favoriteSpotIds.contains(spot.id)).toList()
+        : allSpots;
     if (spots.isEmpty) {
-      return const [
+      final noFavorites = _favoritesOnly && _favoriteSpotIds.isEmpty;
+      return [
         SliverFillRemaining(
           hasScrollBody: false,
           child: StateMessage(
-            icon: Icons.search_off,
-            title: 'Spot tidak ditemukan',
-            message: 'Coba kata kunci atau filter level yang lain.',
+            icon: noFavorites ? Icons.favorite_border : Icons.search_off,
+            title: noFavorites ? 'Belum ada spot favorit' : 'Spot tidak ditemukan',
+            message: noFavorites
+                ? 'Tekan ikon hati pada spot yang kamu suka untuk menyimpannya di sini.'
+                : 'Coba kata kunci atau filter level yang lain.',
           ),
         ),
       ];
@@ -375,6 +481,10 @@ class _HomeScreenState extends State<HomeScreen> {
             spot: spot,
             note: recommendation == null ? null : 'Cocok ${recommendation.percent}%',
             onTap: () => _openDetail(spot),
+            isFavorite: _favoriteSpotIds.contains(spot.id),
+            onToggleFavorite: widget.services.auth.currentUser == null || _savingFavorites.contains(spot.id)
+                ? null
+                : () => _toggleFavorite(spot),
           );
         },
       ),
