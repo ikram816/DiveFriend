@@ -175,8 +175,27 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  void _selectLevel(SpotLevel? level) {
+  void _selectAll() {
     setState(() {
+      _favoritesOnly = false;
+      _selectedLevel = null;
+      _recommendMode = false;
+      _spotsFuture = _fetchSpots();
+    });
+  }
+
+  void _selectFavorites() {
+    setState(() {
+      _favoritesOnly = !_favoritesOnly;
+      _selectedLevel = null;
+      _recommendMode = false;
+      _spotsFuture = _fetchSpots();
+    });
+  }
+
+  void _selectLevel(SpotLevel level) {
+    setState(() {
+      _favoritesOnly = false;
       _selectedLevel = _selectedLevel == level ? null : level;
       _recommendMode = false;
       _spotsFuture = _fetchSpots();
@@ -186,17 +205,24 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _selectRecommend() async {
     if (_recommendMode) {
       setState(() {
+        _favoritesOnly = false;
         _recommendMode = false;
         _selectedLevel = null;
         _spotsFuture = _fetchSpots();
       });
       return;
     }
+    if (_favoritesOnly) {
+      setState(() {
+        _favoritesOnly = false;
+      });
+    }
     if (_preference == null) {
       await _openPreferences();
       return;
     }
     setState(() {
+      _favoritesOnly = false;
       _recommendMode = true;
       _selectedLevel = null;
       _spotsFuture = _fetchSpots();
@@ -214,6 +240,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     if (saved == true && _preference != null) {
       setState(() {
+        _favoritesOnly = false;
         _recommendMode = true;
         _selectedLevel = null;
         _spotsFuture = _fetchSpots();
@@ -313,19 +340,28 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
           child: Row(
             children: [
-              _buildFavoriteChip(label: 'Semua', selected: !_favoritesOnly, value: false),
-              _buildFavoriteChip(label: 'Favorit', selected: _favoritesOnly, value: true),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
-                child: ChoiceChip(
-                  avatar: const Icon(Icons.auto_awesome, size: 18, color: AppColors.navy),
-                  label: const Text('Rekomendasi'),
-                  selected: _recommendMode,
-                  onSelected: (_) => _selectRecommend(),
-                ),
+              _buildFilterChip(
+                label: 'Semua',
+                selected: !_favoritesOnly && !_recommendMode && _selectedLevel == null,
+                onSelected: _selectAll,
+              ),
+              _buildFilterChip(
+                label: 'Rekomendasi',
+                avatar: const Icon(Icons.auto_awesome, size: 18, color: AppColors.navy),
+                selected: !_favoritesOnly && _recommendMode,
+                onSelected: _selectRecommend,
+              ),
+              _buildFilterChip(
+                label: 'Favorit',
+                selected: _favoritesOnly,
+                onSelected: _selectFavorites,
               ),
               for (final level in SpotLevel.values)
-                _buildChip(label: level.label, level: level),
+                _buildFilterChip(
+                  label: level.label,
+                  selected: !_favoritesOnly && !_recommendMode && _selectedLevel == level,
+                  onSelected: () => _selectLevel(level),
+                ),
             ],
           ),
         ),
@@ -390,33 +426,19 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildChip({required String label, required SpotLevel? level}) {
+  Widget _buildFilterChip({
+    required String label,
+    required bool selected,
+    required VoidCallback onSelected,
+    Widget? avatar,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
       child: ChoiceChip(
-        label: Text(label),
-        selected: !_recommendMode && _selectedLevel == level,
-        onSelected: (_) => _selectLevel(level),
-      ),
-    );
-  }
-
-  Widget _buildFavoriteChip({required String label, required bool selected, required bool value}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
-      child: ChoiceChip(
+        avatar: avatar,
         label: Text(label),
         selected: selected,
-        onSelected: (_) {
-          setState(() {
-            _favoritesOnly = value;
-            if (!value) {
-              _selectedLevel = null;
-              _recommendMode = false;
-              _spotsFuture = _fetchSpots();
-            }
-          });
-        },
+        onSelected: (_) => onSelected(),
       ),
     );
   }
@@ -457,7 +479,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ? allSpots.where((spot) => _favoriteSpotIds.contains(spot.id)).toList()
         : allSpots;
     if (spots.isEmpty) {
-      final noFavorites = _favoritesOnly && _favoriteSpotIds.isEmpty;
+      final noFavorites =
+          _favoritesOnly && !_recommendMode && _selectedLevel == null && _favoriteSpotIds.isEmpty;
       return [
         SliverFillRemaining(
           hasScrollBody: false,
